@@ -1,0 +1,11 @@
+# Copy to .dev.vars for local development. In production use `wrangler secret put <NAME>`.
+ENVIRONMENT=development
+# 32 random bytes, base64: openssl rand -base64 32
+CREDENTIAL_ENCRYPTION_KEY=
+# Product owner e-mail. The account registered with this e-mail becomes the platform administrator.
+PLATFORM_ADMIN_EMAIL=owner@example.com
+# Optional: Google sign-in
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Optional: transactional e-mail (Resend). Without it, verification/reset/invite links are shown in-app (dev) or logged.
+RESEND_API_KEY=
