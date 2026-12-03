@@ -60,6 +60,8 @@ npx wrangler secret put RESEND_API_KEY            # transactional e-mail (set EM
 npm run deploy
 ```
 
+> If the Workers Assets upload is blocked in your environment (e.g. a proxy that replaces the upload token), use `npm run deploy:embedded`: it bundles the built UI into the Worker itself (`wrangler.embedded.jsonc`). Same behaviour; static files then count as Worker requests.
+
 1. Register in the deployed app with `PLATFORM_ADMIN_EMAIL` → open **/admin → Licenses → Issue** to create keys. Keys are shown **once**; only a SHA-256 hash is stored.
 2. Hand a key to the customer. They register, create the business profile, and activate the key (**License & Account**).
 3. Lost access? **License → Restore** re-attaches a license to a verified account whose e-mail matches the holder; the admin can also unbind/revoke.

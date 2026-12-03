@@ -4,6 +4,7 @@ import { loadSession } from './lib/session';
 import { dispatch, match } from './router';
 import { integrationLog } from './lib/log';
 import './routes';
+import { serveEmbedded } from './embedded';
 import { runScheduled } from './integrations/core/synchronization-engine';
 
 const CSRF_EXEMPT = [/^\/api\/webhooks\//, /^\/api\/auth\/google\/callback$/];
@@ -13,7 +14,7 @@ export default {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) {
       // Static assets are normally served without reaching here (run_worker_first only matches /api/*).
-      return env.ASSETS.fetch(req);
+      return env.ASSETS ? env.ASSETS.fetch(req) : serveEmbedded(req);
     }
     const ctx: Ctx = { env, req, url, params: {}, waitUntil: (p) => execCtx.waitUntil(p.catch(() => undefined)) };
     let res: Response;

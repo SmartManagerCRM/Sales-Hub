@@ -16,7 +16,7 @@
       "binding": "DB",
       "database_name": "smartmanager-hub",
       // Replace with the id printed by `wrangler d1 create smartmanager-hub`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "f43a20ab-f180-4f7c-8072-87a2b2b1f129",
       "migrations_dir": "migrations"
     }
   ],

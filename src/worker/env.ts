@@ -1,6 +1,6 @@
 export interface Env {
   DB: D1Database;
-  ASSETS: Fetcher;
+  ASSETS?: Fetcher; // absent in the embedded-assets deployment
   ENVIRONMENT: string;
   APP_NAME: string;
   REQUIRE_EMAIL_VERIFICATION?: string;

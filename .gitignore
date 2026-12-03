@@ -5,3 +5,4 @@ dist
 *.log
 .DS_Store
 scripts/.demo.sql
+src/worker/embedded-assets.ts

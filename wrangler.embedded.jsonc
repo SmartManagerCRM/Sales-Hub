@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "smartmanager-marketplace-hub",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "smartmanager-hub",
+      // Replace with the id printed by `wrangler d1 create smartmanager-hub`
+      "database_id": "f43a20ab-f180-4f7c-8072-87a2b2b1f129",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    // One cron every 5 minutes drives polling, retries, delay detection. ~8,640 invocations/month.
+    "crons": ["*/5 * * * *"]
+  },
+  "vars": {
+    "ENVIRONMENT": "production",
+    "APP_NAME": "SmartManager Marketplace Hub",
+    "REQUIRE_EMAIL_VERIFICATION": "false",
+    "EMAIL_FROM": "SmartManager <no-reply@example.com>"
+  },
+  "observability": { "enabled": true }
+}
