@@ -6,6 +6,7 @@ const tokenCache = new Map<string, { token: string; exp: number }>(); // per iso
 
 /** OAuth2 client-credentials. Token URL is supplied by the merchant/admin from the marketplace documentation. */
 export class ClientCredentialsConnector extends RestConnector {
+  protected canRefresh = true;
   private async token(force = false): Promise<OpResult<string>> {
     const { clientId, clientSecret } = this.c.credentials;
     const tokenUrl = this.c.settings.tokenUrl;

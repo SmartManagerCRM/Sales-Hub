@@ -11,6 +11,8 @@ import { CANONICAL_MAPPING } from './order-normalizer';
  */
 export abstract class RestConnector implements Connector {
   constructor(protected c: ConnectorContext) {}
+  /** True for token-based auth: a 401/403 triggers one forced token refresh. API keys cannot be refreshed. */
+  protected canRefresh = false;
 
   /** Auth headers for outgoing requests. Subclasses implement API-key or OAuth client-credentials. */
   protected abstract authHeaders(forceRefresh?: boolean): Promise<OpResult<Record<string, string>>>;
@@ -50,7 +52,7 @@ export abstract class RestConnector implements Connector {
       const res = await httpCall(url, {
         method: ep.method, headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}), ...auth.data }, body
       });
-      if (!res.ok && res.authFailed && attempt === 0) continue; // one automatic token refresh on 401/403
+      if (!res.ok && res.authFailed && attempt === 0 && this.canRefresh) continue; // one automatic token refresh on 401/403
       return res;
     }
     return { ok: false, error: 'unreachable' };

@@ -213,3 +213,17 @@ del('/api/account/sessions/:id', async (ctx) => {
   if (!r.meta.changes) throw notFound();
   return { ok: true };
 }, { guard: 'user' });
+
+/* ── business selector ── */
+get('/api/account/businesses', async (ctx) => ({
+  current: ctx.businessId ?? null,
+  businesses: await all(ctx.env, `SELECT b.id, b.name, m.role_id role FROM business_members m JOIN businesses b ON b.id=m.business_id WHERE m.user_id=? AND m.status='active' ORDER BY b.name`, ctx.user!.id)
+}), { guard: 'user' });
+
+post('/api/account/switch-business', async (ctx) => {
+  const { businessId } = validate(await readJson(ctx), { businessId: { required: true } });
+  const m = await first(ctx.env, `SELECT 1 x FROM business_members WHERE user_id=? AND business_id=? AND status='active'`, ctx.user!.id, businessId);
+  if (!m) throw notFound();
+  await run(ctx.env, 'UPDATE sessions SET business_id=? WHERE id=?', businessId, ctx.sessionId);
+  return { ok: true };
+}, { guard: 'user' });
