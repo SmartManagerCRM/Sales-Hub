@@ -50,5 +50,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'geolocation=(), camera=(), microphone=()',
-  'strict-transport-security': 'max-age=31536000; includeSubDomains'
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  // API responses are JSON/CSV only: nothing should ever be rendered or framed.
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'"
 };

@@ -92,10 +92,10 @@ export function Layout() {
   const unlicensed = me?.business && license?.status !== 'active';
 
   const link = (n: NavItem, compact = false) => (
-    <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors', compact && 'flex-col gap-1 px-1 py-1.5 text-[11px]',
+    <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors', compact && 'min-w-0 flex-1 flex-col gap-1 px-1 py-1.5 text-[11px]',
       isActive ? (compact ? 'text-brand' : 'bg-white/12 text-white') : compact ? 'text-muted' : 'text-white/70 hover:bg-white/8 hover:text-white')}>
       <span className="relative"><Icon name={n.icon} className={compact ? 'size-6' : 'size-5'} />{n.to === '/notifications' && unread > 0 && <span className="absolute -end-1.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-st-cancel px-1 text-[10px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>}</span>
-      <span className={compact ? 'truncate' : ''}>{t(n.label)}</span>
+      <span className={compact ? 'block w-full truncate text-center' : ''}>{t(compact && n.to === '/delivery' ? 'nav.deliveryShort' : n.label)}</span>
     </NavLink>
   );
 

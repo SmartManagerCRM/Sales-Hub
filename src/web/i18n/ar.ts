@@ -7,6 +7,7 @@ export const ar: Record<Key, string> = {
   'nav.marketplaces': 'المنصات',
   'nav.branches': 'الفروع',
   'nav.products': 'المنتجات والكتالوجات',
+  'nav.deliveryShort': 'التوصيل',
   'nav.delivery': 'إدارة التوصيل',
   'nav.drivers': 'السائقون',
   'nav.suppliers': 'موردو التوصيل',

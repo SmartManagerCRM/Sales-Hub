@@ -5,6 +5,7 @@ export const en = {
   'nav.marketplaces': 'Marketplaces',
   'nav.branches': 'Branches',
   'nav.products': 'Products & Catalogs',
+  'nav.deliveryShort': 'Delivery',
   'nav.delivery': 'Delivery Management',
   'nav.drivers': 'Drivers',
   'nav.suppliers': 'Delivery Suppliers',
