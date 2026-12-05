@@ -1,6 +1,7 @@
 import { get, post, patch } from '../router';
 import { HttpError, bad, notFound, readJson, validate } from '../lib/http';
 import { all, first, run } from '../lib/db';
+import { autoBindAll, autoBindForBusiness, bindLicense } from '../lib/license';
 import { audit } from '../lib/log';
 import { addSeconds, nowIso, randomToken, safeJson, sha256Hex, uuid } from '../lib/util';
 import type { DefinitionConfig } from '../integrations/core/types';
@@ -29,7 +30,7 @@ get('/api/admin/overview', async (ctx) => {
 }, { guard: 'platform' });
 
 get('/api/admin/businesses', async (ctx) => ({
-  businesses: await all(ctx.env, `SELECT b.id, b.name, b.category, b.city, b.country, b.created_at, u.email owner_email, u.last_login_at, l.status license_status, l.key_hint,
+  businesses: await all(ctx.env, `SELECT b.id, b.name, b.category, b.city, b.country, b.created_at, u.email owner_email, u.name owner_name, u.last_login_at, l.id license_id, l.status license_status, l.key_hint,
     (SELECT COUNT(*) FROM business_members m WHERE m.business_id=b.id AND m.status='active') users,
     (SELECT COUNT(*) FROM marketplace_connections c WHERE c.business_id=b.id) connections,
     (SELECT COUNT(*) FROM orders o WHERE o.business_id=b.id) orders
@@ -44,16 +45,26 @@ get('/api/admin/licenses', async (ctx) => ({
 const genKey = () => 'SMH-' + Array.from({ length: 4 }, () => randomToken(4).replace(/[^A-Za-z0-9]/g, 'X').slice(0, 4).toUpperCase().padEnd(4, 'X')).join('-');
 
 post('/api/admin/licenses', async (ctx) => {
-  const v = validate(await readJson(ctx), { maxBranches: { type: 'number', min: 1, max: 1000 }, maxUsers: { type: 'number', min: 1, max: 1000 }, maxDevices: { type: 'number', min: 1, max: 1000 }, issuedToEmail: { type: 'email' }, notes: { max: 300 }, count: { type: 'number', min: 1, max: 20 } });
-  const keys: string[] = [];
+  const raw = await readJson(ctx);
+  const v = validate(raw, { maxBranches: { type: 'number', min: 1, max: 1000 }, maxUsers: { type: 'number', min: 1, max: 1000 }, maxDevices: { type: 'number', min: 1, max: 1000 }, issuedToEmail: { type: 'email' }, notes: { max: 300 }, count: { type: 'number', min: 1, max: 20 } });
+  const keys: string[] = []; const bound: string[] = [];
+  const targetBiz: string | undefined = raw.businessId ? String(raw.businessId) : undefined;
+  if (targetBiz && (!(await first(ctx.env, 'SELECT 1 x FROM businesses WHERE id=?', targetBiz)) || (v.count ?? 1) !== 1)) throw bad('invalid_business');
   for (let i = 0; i < (v.count ?? 1); i++) {
     const key = genKey();
     await run(ctx.env, 'INSERT INTO licenses(id,key_hash,key_hint,status,max_branches,max_users,max_devices,issued_to_email,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
       uuid(), await sha256Hex(key), key.slice(-4), 'unused', v.maxBranches ?? 3, v.maxUsers ?? 10, v.maxDevices ?? 10, v.issuedToEmail?.toLowerCase() ?? null, v.notes ?? null, nowIso());
     keys.push(key);
+    const row = await first<any>(ctx.env, 'SELECT id FROM licenses WHERE key_hash=?', await sha256Hex(key));
+    // Direct assignment, or activation for an existing account that registered with the e-mail the key was issued to.
+    if (targetBiz) { if (await bindLicense(ctx.env, row.id, targetBiz, ctx.user!.id)) bound.push(targetBiz); }
+    else if (v.issuedToEmail) {
+      const biz = await first<any>(ctx.env, `SELECT b.id FROM businesses b JOIN users u ON u.id=b.owner_user_id WHERE (lower(u.email)=? OR lower(b.email)=?) AND NOT EXISTS (SELECT 1 FROM licenses l WHERE l.business_id=b.id) LIMIT 1`, v.issuedToEmail.toLowerCase(), v.issuedToEmail.toLowerCase());
+      if (biz && (await bindLicense(ctx.env, row.id, biz.id, ctx.user!.id))) bound.push(biz.id);
+    }
   }
   await audit(ctx.env, null, ctx.user!.id, 'admin.license.issued', 'license', undefined, `${keys.length} key(s)`);
-  return { ok: true, keys }; // plaintext keys are shown once; only hashes are stored
+  return { ok: true, keys, activated: bound.length }; // plaintext keys are shown once; only hashes are stored
 }, { guard: 'platform' });
 
 patch('/api/admin/licenses/:id', async (ctx) => {
@@ -70,6 +81,21 @@ patch('/api/admin/licenses/:id', async (ctx) => {
   await audit(ctx.env, l.business_id, ctx.user!.id, 'admin.license.updated', 'license', l.id, status);
   return { ok: true };
 }, { guard: 'platform' });
+
+/** Assign a free license to a specific business (e.g. when the customer registered with a different e-mail). */
+post('/api/admin/licenses/:id/assign', async (ctx) => {
+  const { businessId } = validate(await readJson(ctx), { businessId: { required: true } });
+  const l = await first<any>(ctx.env, 'SELECT * FROM licenses WHERE id=?', ctx.params.id);
+  if (!l) throw notFound();
+  if (l.status === 'revoked') throw new HttpError(409, 'license_revoked');
+  if (l.business_id) throw new HttpError(409, 'license_in_use');
+  if (!(await first(ctx.env, 'SELECT 1 x FROM businesses WHERE id=?', businessId))) throw notFound('business_not_found');
+  if (!(await bindLicense(ctx.env, l.id, businessId, ctx.user!.id))) throw new HttpError(409, 'business_already_licensed');
+  return { ok: true };
+}, { guard: 'platform' });
+
+/** Activate every free license whose e-mail matches an unlicensed business. */
+post('/api/admin/licenses/sync', async (ctx) => ({ ok: true, activated: await autoBindAll(ctx.env) }), { guard: 'platform' });
 
 get('/api/admin/connections', async (ctx) => ({
   connections: await all(ctx.env, `SELECT c.id, c.marketplace_id, c.method, c.status, c.test_ok, c.error_count, c.consecutive_failures, c.last_error, c.last_success_at, c.polling_enabled, b.name business_name

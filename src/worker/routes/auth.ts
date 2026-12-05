@@ -6,6 +6,7 @@ import { COOKIE, cookieHeader, createSession, parseCookies, permissionsFor } fro
 import { addSeconds, nowIso, randomToken, sha256Hex, uuid } from '../lib/util';
 import { rateLimit } from '../lib/ratelimit';
 import { emailConfigured, linkEmail, sendEmail } from '../lib/email';
+import { autoBindForBusiness } from '../lib/license';
 import { audit } from '../lib/log';
 import type { Ctx } from '../env';
 
@@ -93,6 +94,7 @@ post('/api/auth/logout', async (ctx) => {
 get('/api/auth/me', async (ctx) => {
   if (!ctx.user) return json({ user: null });
   let business = null, license = null;
+  if (ctx.businessId && ctx.role === 'owner' && !(await first(ctx.env, 'SELECT 1 x FROM licenses WHERE business_id=?', ctx.businessId))) await autoBindForBusiness(ctx.env, ctx.businessId);
   if (ctx.businessId) {
     business = await first<any>(ctx.env, 'SELECT id,name,category,country,city,phone,email,cr_number,vat_number,address,timezone,currency,settings_json FROM businesses WHERE id=?', ctx.businessId);
     license = await first<any>(ctx.env, 'SELECT status,key_hint,max_branches,max_users,max_devices,activated_at FROM licenses WHERE business_id=?', ctx.businessId);

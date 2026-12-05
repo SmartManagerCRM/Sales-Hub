@@ -1,70 +1,142 @@
-import { useState } from 'react';
-import { Badge, Button, Card, Confirm, Copyable, ErrorState, Field, Input, Loading, Modal, Notice, PageHeader, Table, Tabs, Td, Textarea, Th, Toggle, useErrorText, useToast } from '../components/ui';
+import { useMemo, useState, type ReactNode } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Avatar, Badge, Button, Card, Confirm, Copyable, ErrorState, Field, Input, Loading, Modal, Notice, Select, Table, Td, Textarea, Th, Toggle, cx, useErrorText, useToast } from '../components/ui';
+import { Icon, Logo } from '../components/Icon';
 import { useI18n } from '../i18n';
+import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/hooks';
 import { PATCH, POST } from '../lib/api';
-import { ago, num } from '../lib/format';
+import { ago, dateTime, num } from '../lib/format';
 
-type Tab = 'overview' | 'businesses' | 'licenses' | 'connections' | 'errors' | 'marketplaces' | 'settings';
+type Section = 'overview' | 'businesses' | 'licenses' | 'connections' | 'errors' | 'marketplaces' | 'settings';
+const SECTIONS: { id: Section; icon: string }[] = [
+  { id: 'overview', icon: 'grid' }, { id: 'businesses', icon: 'building' }, { id: 'licenses', icon: 'key' }, { id: 'connections', icon: 'plug' },
+  { id: 'errors', icon: 'alert' }, { id: 'marketplaces', icon: 'store' }, { id: 'settings', icon: 'cog' }
+];
 const tone = (s: string) => (['active', 'unused'].includes(s) ? 'green' : ['revoked', 'error', 'expired'].includes(s) ? 'red' : 'gray');
+const PageTitle = ({ title, actions }: { title: string; actions?: ReactNode }) => <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold text-forest">{title}</h1>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>;
+const SearchBox = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => { const { t } = useI18n(); return <div className="relative w-full max-w-xs"><Icon name="search" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><Input className="ps-9" placeholder={t('ad.search')} value={value} onChange={(e) => onChange(e.target.value)} /></div>; };
 
+/** Platform-admin shell: sidebar navigation, identity, way back to the business app, and sign-out. */
 export function AdminPage() {
-  const { t } = useI18n(); const [tab, setTab] = useState<Tab>('overview');
-  const ids: Tab[] = ['overview', 'businesses', 'licenses', 'connections', 'errors', 'marketplaces', 'settings'];
-  return (
-    <>
-      <PageHeader title={t('ad.title')} subtitle={t('ad.subtitle')} />
-      <Tabs value={tab} onChange={setTab} items={ids.map((i) => ({ id: i, label: t(`ad.${i}` as any) }))} />
-      {tab === 'overview' && <Overview />}{tab === 'businesses' && <Businesses />}{tab === 'licenses' && <Licenses />}{tab === 'connections' && <Connections />}{tab === 'errors' && <Errors />}{tab === 'marketplaces' && <Marketplaces />}{tab === 'settings' && <Settings />}
-    </>
+  const { t, locale, setLocale } = useI18n(); const { me, logout } = useAuth(); const nav = useNavigate(); const loc = useLocation(); const [open, setOpen] = useState(false);
+  const section = (SECTIONS.find((x) => loc.pathname === `/admin/${x.id}`)?.id ?? 'overview') as Section;
+  const out = () => logout().then(() => nav('/login'));
+  const links = (
+    <nav className="flex flex-col gap-1" aria-label={t('ad.title')}>
+      {SECTIONS.map((x) => <NavLink key={x.id} to={x.id === 'overview' ? '/admin' : `/admin/${x.id}`} end onClick={() => setOpen(false)} className={() => cx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors', section === x.id ? 'bg-white/12 text-white' : 'text-white/70 hover:bg-white/8 hover:text-white')}><Icon name={x.icon} className="size-5" />{t(`ad.${x.id}` as any)}</NavLink>)}
+    </nav>
   );
-}
-function Overview() {
-  const { t, intl } = useI18n(); const q = useQuery<any>('/api/admin/overview'); const d = q.data;
-  if (!d) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />;
-  const L = d.limits; const bar = (v: number, max: number) => <div className="h-2 overflow-hidden rounded-full bg-gray-200"><div className="h-full bg-brand" style={{ width: `${Math.min(100, (v / max) * 100)}%` }} /></div>;
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[[t('ad.orders24h'), d.orders24h], [t('ad.errors24h'), d.errors24h], [t('ad.totalRows'), d.totalRows], [t('ad.dbSize'), d.dbBytes != null ? `${(d.dbBytes / 1024 / 1024).toFixed(2)} MB` : '—']].map(([l, v]) => <Card key={String(l)} className="p-4"><div className="text-xs text-muted">{l}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{typeof v === 'number' ? num(v, intl) : v}</div></Card>)}</div>
-      <Card className="space-y-3 p-5"><h3 className="font-semibold">{t('ad.freeTier')}</h3>
-        <div><div className="mb-1 flex justify-between text-sm"><span>{t('ad.d1Storage')}</span><span className="text-muted">{d.dbBytes != null ? (d.dbBytes / 1024 ** 2).toFixed(2) : '—'} MB / 5 GB</span></div>{bar(d.dbBytes ?? 0, L.d1StorageBytes)}</div>
-        <Notice tone="info">{d.note}</Notice></Card>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="p-5"><h3 className="mb-3 font-semibold">{t('ad.licenses')}</h3>{d.licenses.map((x: any) => <div key={x.status} className="flex justify-between py-1 text-sm"><Badge tone={tone(x.status)}>{x.status}</Badge><b>{x.n}</b></div>)}</Card>
-        <Card className="p-5"><h3 className="mb-3 font-semibold">{t('ad.connections')}</h3>{d.connections.map((x: any) => <div key={x.status} className="flex justify-between py-1 text-sm"><Badge tone={tone(x.status)}>{x.status}</Badge><b>{x.n}</b></div>)}</Card>
-        <Card className="p-5"><h3 className="mb-3 font-semibold">{t('ad.tables')}</h3><div className="grid grid-cols-2 gap-x-4 text-sm">{d.tables.map((x: any) => <div key={x.t} className="flex justify-between py-0.5"><span className="truncate text-muted">{x.t}</span><b className="tabular-nums">{x.n}</b></div>)}</div></Card>
+  const side = (
+    <div className="flex h-full flex-col gap-6 p-4">
+      <div className="flex items-center gap-3 px-1 pt-1"><Logo className="size-9" /><div className="leading-tight"><div className="text-sm font-semibold text-white">SmartManager</div><div className="text-[11px] text-white/60">{t('ad.title')}</div></div></div>
+      {links}
+      <div className="mt-auto space-y-2 border-t border-white/10 pt-4">
+        <div className="px-1 text-xs text-white/60">{t('ad.signedInAs')}<div className="truncate text-sm font-medium text-white" dir="ltr">{me?.user?.email}</div></div>
+        {me?.business && <button onClick={() => nav('/')} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-white/80 hover:bg-white/8"><Icon name="store" className="size-5" />{t('ad.backToApp')}</button>}
+        <button onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-white/80 hover:bg-white/8"><Icon name="globe" className="size-5" />{locale === 'ar' ? 'English' : 'العربية'}</button>
+        <button onClick={out} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-red-200 hover:bg-white/8"><Icon name="logout" className="size-5" />{t('auth.logout')}</button>
       </div>
     </div>
   );
+  return (
+    <div className="min-h-dvh bg-soft lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 bg-forest lg:block">{side}</aside>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-white/90 px-4 py-3 backdrop-blur lg:px-8">
+          <button className="rounded-lg p-2 hover:bg-soft lg:hidden" aria-label={t('ad.menu')} onClick={() => setOpen(true)}><Icon name="menu" /></button>
+          <div className="font-semibold text-forest lg:hidden">{t(`ad.${section}` as any)}</div>
+          <div className="ms-auto flex items-center gap-2"><span className="hidden text-sm text-muted sm:block" dir="ltr">{me?.user?.email}</span><Avatar name={me?.user?.name ?? '?'} />
+            <Button size="sm" variant="secondary" icon="logout" onClick={out}>{t('auth.logout')}</Button></div>
+        </header>
+        <main className="mx-auto max-w-7xl p-4 lg:p-8">
+          {section === 'overview' && <Overview />}{section === 'businesses' && <Businesses />}{section === 'licenses' && <Licenses />}{['connections', 'errors', 'marketplaces', 'settings'].includes(section) && <PageTitle title={t(`ad.${section}` as any)} />}{section === 'connections' && <Connections />}{section === 'errors' && <Errors />}{section === 'marketplaces' && <Marketplaces />}{section === 'settings' && <Settings />}
+        </main>
+      </div>
+      {open && <div className="fixed inset-0 z-40 lg:hidden"><div className="absolute inset-0 bg-forest/50" onClick={() => setOpen(false)} /><div className="absolute inset-y-0 start-0 w-72 bg-forest shadow-xl">{side}</div></div>}
+    </div>
+  );
 }
+
+function Overview() {
+  const { t, intl } = useI18n(); const q = useQuery<any>('/api/admin/overview'); const lic = useQuery<any>('/api/admin/licenses'); const biz = useQuery<any>('/api/admin/businesses'); const d = q.data;
+  if (!d) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />;
+  const L = d.limits; const n = (arr: any[] | undefined, s: string) => arr?.find((x) => x.status === s)?.n ?? 0;
+  const unlicensed = (biz.data?.businesses ?? []).filter((b: any) => !b.license_status).length;
+  const bar = (v: number, max: number) => <div className="h-2 overflow-hidden rounded-full bg-gray-200"><div className="h-full bg-brand" style={{ width: `${Math.min(100, (v / max) * 100)}%` }} /></div>;
+  const stats: [string, number | string, string][] = [[t('ad.businessesCount'), biz.data?.businesses.length ?? '…', 'building'], [t('ad.activeLicenses'), n(d.licenses, 'active'), 'key'], [t('ad.unusedKeys'), n(d.licenses, 'unused'), 'plug'], [t('ad.unlicensed'), unlicensed, 'alert'], [t('ad.orders24h'), d.orders24h, 'receipt'], [t('ad.errors24h'), d.errors24h, 'zap']];
+  return (
+    <div className="space-y-5">
+      <PageTitle title={t('ad.overview')} />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{stats.map(([l, v, ic]) => <Card key={l} className="flex items-center gap-4 p-4"><div className="grid size-11 place-items-center rounded-xl bg-mint text-brand"><Icon name={ic} /></div><div><div className="text-xs text-muted">{l}</div><div className="text-2xl font-semibold tabular-nums">{typeof v === 'number' ? num(v, intl) : v}</div></div></Card>)}</div>
+      {unlicensed > 0 && <Notice tone="warn" title={t('ad.unlicensed')}>{t('ad.autoNote')}</Notice>}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="space-y-3 p-5"><h3 className="font-semibold">{t('ad.freeTier')}</h3>
+          <div><div className="mb-1 flex justify-between text-sm"><span>{t('ad.d1Storage')}</span><span className="text-muted">{d.dbBytes != null ? (d.dbBytes / 1024 ** 2).toFixed(2) : '—'} MB / 5 GB</span></div>{bar(d.dbBytes ?? 0, L.d1StorageBytes)}</div>
+          <p className="text-xs text-muted">{d.note}</p></Card>
+        <Card className="p-5"><h3 className="mb-3 font-semibold">{t('ad.connections')}</h3>{d.connections.length === 0 ? <p className="text-sm text-muted">{t('ad.emptyList')}</p> : d.connections.map((x: any) => <div key={x.status} className="flex justify-between py-1 text-sm"><Badge tone={tone(x.status)}>{x.status}</Badge><b>{x.n}</b></div>)}</Card>
+      </div>
+      <Card className="p-5"><h3 className="mb-3 font-semibold">{t('ad.tables')}</h3><div className="grid grid-cols-2 gap-x-6 text-sm md:grid-cols-3 xl:grid-cols-4">{d.tables.map((x: any) => <div key={x.t} className="flex justify-between py-0.5"><span className="truncate text-muted">{x.t}</span><b className="tabular-nums">{x.n}</b></div>)}</div></Card>
+    </div>
+  );
+}
+
 function Businesses() {
-  const { t, intl } = useI18n(); const q = useQuery<any>('/api/admin/businesses'); const [link, setLink] = useState<string>(); const toast = useToast(); const errText = useErrorText();
+  const { t, intl } = useI18n(); const q = useQuery<any>('/api/admin/businesses'); const lic = useQuery<any>('/api/admin/licenses'); const [link, setLink] = useState<string>(); const [find, setFind] = useState(''); const [assign, setAssign] = useState<any>(null); const toast = useToast(); const errText = useErrorText();
+  const rows = useMemo(() => (q.data?.businesses ?? []).filter((b: any) => `${b.name} ${b.owner_email} ${b.city}`.toLowerCase().includes(find.toLowerCase())), [q.data, find]);
   if (!q.data) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />;
-  return (<>{link && <div className="mb-4"><Notice tone="ok" title={t('ad.resetLink')}><Copyable value={link} /></Notice></div>}
-    <Card><Table><thead><tr><Th>{t('li.business')}</Th><Th>{t('ad.owner')}</Th><Th>{t('ad.licenses')}</Th><Th>{t('ad.users')}</Th><Th>{t('nav.marketplaces')}</Th><Th>{t('nav.orders')}</Th><Th /></tr></thead>
-      <tbody>{q.data.businesses.map((b: any) => <tr key={b.id}><Td><div className="font-medium">{b.name}</div><div className="text-xs text-muted">{b.city} · {ago(b.created_at, intl)}</div></Td><Td className="text-muted" dir="ltr">{b.owner_email}</Td><Td>{b.license_status ? <Badge tone={tone(b.license_status)}>{b.license_status} …{b.key_hint}</Badge> : '—'}</Td><Td>{b.users}</Td><Td>{b.connections}</Td><Td>{b.orders}</Td>
-        <Td className="text-end"><Button size="sm" variant="ghost" onClick={async () => { try { setLink((await POST('/api/admin/users/reset-link', { email: b.owner_email })).link); } catch (e) { toast(errText(e), 'err'); } }}>{t('ad.resetLinkBtn')}</Button></Td></tr>)}</tbody></Table></Card></>);
-}
-function Licenses() {
-  const { t, intl } = useI18n(); const q = useQuery<any>('/api/admin/licenses'); const [keys, setKeys] = useState<string[]>(); const [mk, setMk] = useState(false); const toast = useToast(); const errText = useErrorText(); const [conf, setConf] = useState<{ l: any; kind: string } | null>(null);
-  const upd = async (id: string, body: any) => { try { await PATCH(`/api/admin/licenses/${id}`, body); q.reload(); } catch (e) { toast(errText(e), 'err'); } };
-  if (!q.data) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />;
+  const free = (lic.data?.licenses ?? []).filter((l: any) => l.status === 'unused');
   return (<>
-    <div className="mb-4 flex justify-end"><Button icon="plus" onClick={() => setMk(true)}>{t('ad.issue')}</Button></div>
+    <PageTitle title={t('ad.businesses')} actions={<SearchBox value={find} onChange={setFind} />} />
+    {link && <div className="mb-4"><Notice tone="ok" title={t('ad.resetLink')}><Copyable value={link} /></Notice></div>}
+    <Card>{rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">{t('ad.emptyList')}</p> : <Table><thead><tr><Th>{t('li.business')}</Th><Th>{t('ad.owner')}</Th><Th>{t('ad.licenseOf')}</Th><Th>{t('ad.users')}</Th><Th>{t('nav.orders')}</Th><Th /></tr></thead>
+      <tbody>{rows.map((b: any) => <tr key={b.id}><Td><div className="font-medium">{b.name}</div><div className="text-xs text-muted">{b.city} · {ago(b.created_at, intl)}</div></Td><Td className="text-muted" dir="ltr">{b.owner_email}</Td>
+        <Td>{b.license_status ? <Badge tone={tone(b.license_status)}>{b.license_status} · …{b.key_hint}</Badge> : <Badge tone="amber">{t('ad.noLicense')}</Badge>}</Td><Td>{b.users}</Td><Td>{b.orders}</Td>
+        <Td className="text-end"><div className="flex justify-end gap-1">{!b.license_status && <Button size="sm" onClick={() => setAssign(b)}>{t('ad.assign')}</Button>}<Button size="sm" variant="ghost" onClick={async () => { try { setLink((await POST('/api/admin/users/reset-link', { email: b.owner_email })).link); } catch (e) { toast(errText(e), 'err'); } }}>{t('ad.resetLinkBtn')}</Button></div></Td></tr>)}</tbody></Table>}</Card>
+    {assign && <AssignModal business={assign} free={free} onClose={(c) => { setAssign(null); if (c) { q.reload(); lic.reload(); } }} />}
+  </>);
+}
+function AssignModal({ business, free, onClose }: { business: any; free: any[]; onClose: (c?: boolean) => void }) {
+  const { t } = useI18n(); const errText = useErrorText(); const toast = useToast(); const [id, setId] = useState(''); const [err, setErr] = useState<string>(); const [busy, setBusy] = useState(false);
+  return <Modal title={`${t('ad.assignTitle')} — ${business.name}`} onClose={() => onClose()} footer={<><Button variant="secondary" onClick={() => onClose()}>{t('common.cancel')}</Button><Button loading={busy} disabled={!id} onClick={async () => { setBusy(true); try { await POST(`/api/admin/licenses/${id}/assign`, { businessId: business.id }); toast(t('ad.assigned')); onClose(true); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } }}>{t('ad.assign')}</Button></>}>
+    <div className="space-y-3">{free.length === 0 ? <Notice tone="warn">{t('ad.emptyList')} — {t('ad.issue')}</Notice> : <Field label={t('ad.licenseOf')}><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">—</option>{free.map((l) => <option key={l.id} value={l.id}>…{l.key_hint} · {l.max_branches}/{l.max_users}/{l.max_devices}{l.issued_to_email ? ` · ${l.issued_to_email}` : ''}</option>)}</Select></Field>}{err && <Notice tone="error">{err}</Notice>}</div></Modal>;
+}
+
+function Licenses() {
+  const { t, tx, intl } = useI18n(); const q = useQuery<any>('/api/admin/licenses'); const biz = useQuery<any>('/api/admin/businesses'); const [keys, setKeys] = useState<string[]>(); const [mk, setMk] = useState(false); const toast = useToast(); const errText = useErrorText();
+  const [conf, setConf] = useState<{ l: any; kind: string } | null>(null); const [filter, setFilter] = useState('all'); const [find, setFind] = useState(''); const [assign, setAssign] = useState<any>(null); const [busy, setBusy] = useState(false);
+  const upd = async (id: string, body: any) => { try { await PATCH(`/api/admin/licenses/${id}`, body); q.reload(); biz.reload(); } catch (e) { toast(errText(e), 'err'); } };
+  const list = q.data?.licenses ?? [];
+  const rows = useMemo(() => list.filter((l: any) => (filter === 'all' || l.status === filter) && `${l.issued_to_email ?? ''} ${l.business_name ?? ''} ${l.key_hint} ${l.notes ?? ''}`.toLowerCase().includes(find.toLowerCase())), [list, filter, find]);
+  if (!q.data) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />;
+  const count = (s: string) => (s === 'all' ? list.length : list.filter((l: any) => l.status === s).length);
+  return (<>
+    <PageTitle title={t('ad.licenses')} actions={<><Button variant="secondary" icon="refresh" loading={busy} onClick={async () => { setBusy(true); try { const r = await POST('/api/admin/licenses/sync'); toast(t('ad.synced', { n: r.activated })); q.reload(); biz.reload(); } catch (e) { toast(errText(e), 'err'); } finally { setBusy(false); } }}>{t('ad.syncLicenses')}</Button><Button icon="plus" onClick={() => setMk(true)}>{t('ad.issue')}</Button></>} />
+    <div className="mb-4"><Notice tone="info">{t('ad.autoNote')}</Notice></div>
     {keys && <div className="mb-4"><Notice tone="warn" title={t('ad.keysOnce')}>{keys.map((k) => <div key={k} className="mt-2"><Copyable value={k} /></div>)}</Notice></div>}
-    <Card><Table><thead><tr><Th>{t('li.key')}</Th><Th>{t('dr.status')}</Th><Th>{t('li.business')}</Th><Th>{t('ad.limits')}</Th><Th>{t('ad.issuedTo')}</Th><Th /></tr></thead>
-      <tbody>{q.data.licenses.map((l: any) => <tr key={l.id}><Td className="font-mono text-xs" dir="ltr">…{l.key_hint}</Td><Td><Badge tone={tone(l.status)}>{l.status}</Badge></Td><Td>{l.business_name ?? '—'}</Td><Td className="text-xs text-muted">{l.max_branches}/{l.max_users}/{l.max_devices}</Td><Td className="text-xs text-muted" dir="ltr">{l.issued_to_email ?? '—'}</Td>
-        <Td className="text-end"><div className="flex justify-end gap-1">{l.status === 'revoked' ? <Button size="sm" variant="ghost" onClick={() => upd(l.id, { status: 'active' })}>{t('ad.reactivate')}</Button> : <Button size="sm" variant="ghost" onClick={() => setConf({ l, kind: 'revoke' })}>{t('ad.revoke')}</Button>}{l.business_name && <Button size="sm" variant="ghost" onClick={() => setConf({ l, kind: 'unbind' })}>{t('ad.unbind')}</Button>}</div></Td></tr>)}</tbody></Table></Card>
-    {mk && <IssueModal onClose={(k) => { setMk(false); if (k) { setKeys(k); q.reload(); } }} />}
+    <div className="mb-4 flex flex-wrap items-center gap-2">{['all', 'unused', 'active', 'revoked'].map((f) => <button key={f} onClick={() => setFilter(f)} className={cx('rounded-xl border px-3 py-1.5 text-sm font-medium', filter === f ? 'border-forest bg-forest text-white' : 'border-line bg-white text-muted hover:text-ink')}>{f === 'all' ? t('ad.all') : tx(`lic.${f}`)} <span className="opacity-70">{count(f)}</span></button>)}<span className="ms-auto" /><SearchBox value={find} onChange={setFind} /></div>
+    <Card>{rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">{t('ad.emptyList')}</p> : <Table><thead><tr><Th>{t('li.key')}</Th><Th>{t('dr.status')}</Th><Th>{t('li.business')}</Th><Th>{t('ad.issuedTo')}</Th><Th>{t('ad.limits')}</Th><Th>{t('ad.createdAt')}</Th><Th /></tr></thead>
+      <tbody>{rows.map((l: any) => <tr key={l.id}><Td className="whitespace-nowrap font-mono text-xs" dir="ltr">SMH-••••-••••-••••-{l.key_hint}</Td><Td><Badge tone={tone(l.status)} dot>{tx(`lic.${l.status}`)}</Badge></Td><Td>{l.business_name ?? <span className="text-muted">—</span>}</Td><Td className="text-xs text-muted" dir="ltr">{l.issued_to_email ?? '—'}</Td><Td className="text-xs text-muted">{l.max_branches} / {l.max_users} / {l.max_devices}</Td><Td className="text-xs text-muted">{ago(l.created_at, intl)}</Td>
+        <Td className="text-end"><div className="flex justify-end gap-1">{l.status === 'unused' && <Button size="sm" onClick={() => setAssign(l)}>{t('ad.assign')}</Button>}{l.status === 'revoked' ? <Button size="sm" variant="ghost" onClick={() => upd(l.id, { status: 'active' })}>{t('ad.reactivate')}</Button> : <Button size="sm" variant="ghost" onClick={() => setConf({ l, kind: 'revoke' })}>{t('ad.revoke')}</Button>}{l.business_name && <Button size="sm" variant="ghost" onClick={() => setConf({ l, kind: 'unbind' })}>{t('ad.unbind')}</Button>}</div></Td></tr>)}</tbody></Table>}</Card>
+    {mk && <IssueModal businesses={(biz.data?.businesses ?? []).filter((b: any) => !b.license_status)} onClose={(r) => { setMk(false); if (r) { setKeys(r.keys); if (r.activated) toast(t('ad.activatedOnIssue', { n: r.activated })); q.reload(); biz.reload(); } }} />}
+    {assign && <AssignToBusiness lic={assign} businesses={(biz.data?.businesses ?? []).filter((b: any) => !b.license_status)} onClose={(c) => { setAssign(null); if (c) { q.reload(); biz.reload(); } }} />}
     {conf && <Confirm danger title={t(`ad.${conf.kind}` as any)} message={t(`ad.${conf.kind}Warn` as any)} onClose={() => setConf(null)} onConfirm={() => upd(conf.l.id, conf.kind === 'revoke' ? { status: 'revoked' } : { unbind: true })} />}</>);
 }
-function IssueModal({ onClose }: { onClose: (keys?: string[]) => void }) {
-  const { t } = useI18n(); const errText = useErrorText(); const [f, setF] = useState({ count: '1', maxBranches: '3', maxUsers: '10', maxDevices: '10', issuedToEmail: '', notes: '' }); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string>(); const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
-  const go = async () => { setBusy(true); try { const r = await POST('/api/admin/licenses', { count: Number(f.count), maxBranches: Number(f.maxBranches), maxUsers: Number(f.maxUsers), maxDevices: Number(f.maxDevices), issuedToEmail: f.issuedToEmail || undefined, notes: f.notes || undefined }); onClose(r.keys); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
-  return (<Modal title={t('ad.issue')} onClose={() => onClose()} footer={<><Button variant="secondary" onClick={() => onClose()}>{t('common.cancel')}</Button><Button loading={busy} onClick={go}>{t('ad.issue')}</Button></>}>
-    <div className="grid grid-cols-2 gap-3"><Field label={t('ad.count')}><Input type="number" min="1" max="20" value={f.count} onChange={set('count')} dir="ltr" /></Field><Field label={t('li.branches')}><Input type="number" min="1" value={f.maxBranches} onChange={set('maxBranches')} dir="ltr" /></Field><Field label={t('li.users')}><Input type="number" min="1" value={f.maxUsers} onChange={set('maxUsers')} dir="ltr" /></Field><Field label={t('li.devices')}><Input type="number" min="1" value={f.maxDevices} onChange={set('maxDevices')} dir="ltr" /></Field>
-      <Field className="col-span-2" label={t('ad.issuedTo')}><Input type="email" value={f.issuedToEmail} onChange={set('issuedToEmail')} dir="ltr" /></Field><Field className="col-span-2" label={t('su.notes')}><Input value={f.notes} onChange={set('notes')} /></Field></div>{err && <div className="mt-3"><Notice tone="error">{err}</Notice></div>}</Modal>);
+function AssignToBusiness({ lic, businesses, onClose }: { lic: any; businesses: any[]; onClose: (c?: boolean) => void }) {
+  const { t } = useI18n(); const errText = useErrorText(); const toast = useToast(); const [id, setId] = useState(''); const [err, setErr] = useState<string>(); const [busy, setBusy] = useState(false);
+  return <Modal title={`${t('ad.assignTitle')} …${lic.key_hint}`} onClose={() => onClose()} footer={<><Button variant="secondary" onClick={() => onClose()}>{t('common.cancel')}</Button><Button loading={busy} disabled={!id} onClick={async () => { setBusy(true); try { await POST(`/api/admin/licenses/${lic.id}/assign`, { businessId: id }); toast(t('ad.assigned')); onClose(true); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } }}>{t('ad.assign')}</Button></>}>
+    <div className="space-y-3">{businesses.length === 0 ? <Notice tone="warn">{t('ad.emptyList')}</Notice> : <Field label={t('ad.chooseBusiness')}><Select value={id} onChange={(e) => setId(e.target.value)}><option value="">—</option>{businesses.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.owner_email}</option>)}</Select></Field>}{err && <Notice tone="error">{err}</Notice>}</div></Modal>;
 }
+function IssueModal({ businesses, onClose }: { businesses: any[]; onClose: (r?: any) => void }) {
+  const { t } = useI18n(); const errText = useErrorText(); const [f, setF] = useState({ count: '1', maxBranches: '3', maxUsers: '10', maxDevices: '10', issuedToEmail: '', notes: '', businessId: '' }); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string>(); const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  const go = async () => { setBusy(true); try { onClose(await POST('/api/admin/licenses', { count: f.businessId ? 1 : Number(f.count), maxBranches: Number(f.maxBranches), maxUsers: Number(f.maxUsers), maxDevices: Number(f.maxDevices), issuedToEmail: f.issuedToEmail || undefined, notes: f.notes || undefined, businessId: f.businessId || undefined })); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
+  return (<Modal title={t('ad.issue')} onClose={() => onClose()} footer={<><Button variant="secondary" onClick={() => onClose()}>{t('common.cancel')}</Button><Button loading={busy} onClick={go}>{t('ad.issue')}</Button></>}>
+    <div className="grid grid-cols-2 gap-3"><Field label={t('ad.count')}><Input type="number" min="1" max="20" value={f.businessId ? '1' : f.count} disabled={!!f.businessId} onChange={set('count')} dir="ltr" /></Field><Field label={t('li.branches')}><Input type="number" min="1" value={f.maxBranches} onChange={set('maxBranches')} dir="ltr" /></Field><Field label={t('li.users')}><Input type="number" min="1" value={f.maxUsers} onChange={set('maxUsers')} dir="ltr" /></Field><Field label={t('li.devices')}><Input type="number" min="1" value={f.maxDevices} onChange={set('maxDevices')} dir="ltr" /></Field>
+      <Field className="col-span-2" label={t('ad.issuedTo')} hint={t('ad.autoNote')}><Input type="email" value={f.issuedToEmail} onChange={set('issuedToEmail')} dir="ltr" /></Field>
+      <Field className="col-span-2" label={t('ad.issueFor')}><Select value={f.businessId} onChange={set('businessId')}><option value="">—</option>{businesses.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.owner_email}</option>)}</Select></Field>
+      <Field className="col-span-2" label={t('su.notes')}><Input value={f.notes} onChange={set('notes')} /></Field></div>{err && <div className="mt-3"><Notice tone="error">{err}</Notice></div>}</Modal>);
+}
+
 function Connections() {
   const { t, intl } = useI18n(); const q = useQuery<any>('/api/admin/connections');
   if (!q.data) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />;
@@ -100,3 +172,4 @@ function Settings() {
   return <div className="grid gap-4 lg:grid-cols-2">{(['countries', 'currencies'] as const).map((k) => <Card key={k} className="p-5"><h3 className="mb-3 font-semibold">{t(`ad.${k}` as any)}</h3>{(d[k] ?? []).map((x: any, i: number) => <div key={x.code} className="flex items-center justify-between py-1.5 text-sm"><span>{x.name} <span className="text-xs text-muted">{x.code}</span></span><Toggle checked={x.enabled} onChange={(v) => flip(k, i, v)} /></div>)}</Card>)}
     <div className="lg:col-span-2"><Button onClick={async () => { try { await PATCH('/api/admin/settings', { countries: d.countries, currencies: d.currencies }); toast(t('common.saved')); } catch (e) { toast(errText(e), 'err'); } }}>{t('common.save')}</Button></div></div>;
 }
+

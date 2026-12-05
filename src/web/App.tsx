@@ -43,8 +43,8 @@ export function App() {
 
   const isAdmin = me.user.isPlatformAdmin;
   if (loc.pathname === '/verify-email') return <VerifyPage />;
-  if (loc.pathname === '/admin' && isAdmin) return <AdminPage />;
-  if (!me.business) return isAdmin ? <Routes><Route path="/admin" element={<AdminPage />} /><Route path="*" element={<Navigate to="/admin" replace />} /></Routes> : <Routes><Route path="/onboarding" element={<Onboarding />} /><Route path="*" element={<Navigate to="/onboarding" replace />} /></Routes>;
+  if (loc.pathname.startsWith('/admin') && isAdmin) return <AdminPage />;
+  if (!me.business) return isAdmin ? <Routes><Route path="/admin/*" element={<AdminPage />} /><Route path="*" element={<Navigate to="/admin" replace />} /></Routes> : <Routes><Route path="/onboarding" element={<Onboarding />} /><Route path="*" element={<Navigate to="/onboarding" replace />} /></Routes>;
   if (me.role === 'driver') return <DriverApp />;
 
   const home = can('analytics.view') ? <Overview /> : <Navigate to="/orders" replace />;

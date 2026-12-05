@@ -347,6 +347,31 @@ async function main() {
   r = await anon.post('/api/auth/login', { email: `bob-${RUN}@other.test`, password: PW });
   ok(r.status === 423, 'account locks after repeated failures');
 
+  console.log('\n# License auto-activation & assignment');
+  const mkBiz = async (c, email, name) => { await c.post('/api/auth/register', { name, email, password: PW, confirm: PW }); return c.post('/api/business', { name, category: 'cafe', country: 'SA', city: 'Riyadh', phone: '+966500000009', email, address: 'x', timezone: 'Asia/Riyadh', currency: 'SAR' }); };
+  // 1) account exists first, key issued afterwards -> activated at issue time
+  const c1 = client(), e1 = `late-${RUN}@shop.test`; await mkBiz(c1, e1, 'Late Cafe');
+  r = await c1.get('/api/auth/me'); ok(r.json.license === null, 'business starts without a license');
+  r = await admin.post('/api/admin/licenses', { issuedToEmail: e1, maxBranches: 2, maxUsers: 3, maxDevices: 4 });
+  ok(r.json.activated === 1, 'issuing a key to an existing account activates it immediately', JSON.stringify(r.json));
+  r = await c1.get('/api/auth/me'); ok(r.json.license?.status === 'active' && r.json.license.max_branches === 2, 'account sees its active license');
+  // 2) key issued first, account registers later -> activated when the business is created
+  const e2 = `early-${RUN}@shop.test`;
+  r = await admin.post('/api/admin/licenses', { issuedToEmail: e2 }); ok(r.json.activated === 0, 'key for unknown e-mail stays unused');
+  const c2 = client(); r = await mkBiz(c2, e2, 'Early Cafe');
+  r = await c2.get('/api/auth/me'); ok(r.json.license?.status === 'active', 'license activates automatically when the matching account creates its business');
+  // 3) other accounts cannot take it; one license per business
+  const e3 = `third-${RUN}@shop.test`; const c3 = client(); await mkBiz(c3, e3, 'Third Cafe');
+  r = await c3.get('/api/auth/me'); ok(r.json.license === null, 'non-matching e-mail does not receive someone else\'s license');
+  // 4) manual assignment by admin
+  r = await admin.post('/api/admin/licenses', { issuedToEmail: 'nobody@elsewhere.test' }); const lic = (await admin.get('/api/admin/licenses')).json.licenses.find((l) => l.issued_to_email === 'nobody@elsewhere.test' && l.status === 'unused');
+  const biz3 = (await admin.get('/api/admin/businesses')).json.businesses.find((b) => b.owner_email === e3);
+  r = await admin.post(`/api/admin/licenses/${lic.id}/assign`, { businessId: biz3.id }); ok(r.json.ok, 'admin assigns a free license to a chosen business', JSON.stringify(r.json));
+  r = await c3.get('/api/auth/me'); ok(r.json.license?.status === 'active', 'assigned account is active');
+  r = await admin.post(`/api/admin/licenses/${lic.id}/assign`, { businessId: biz3.id }); ok(r.status === 409, 'a license cannot be assigned twice');
+  r = await admin.post('/api/admin/licenses/sync'); ok(r.json.ok, 'admin sweep endpoint works');
+  r = await c3.post('/api/admin/licenses/sync'); ok(r.status === 403, 'business users cannot assign or sweep licenses');
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }

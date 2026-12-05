@@ -147,6 +147,7 @@ export function Layout() {
             {(close) => (<>
               <div className="border-b border-line px-3 pb-2 pt-1.5"><div className="truncate text-sm font-semibold">{me?.user?.name}</div><div className="truncate text-xs text-muted">{me?.user?.email}</div><div className="mt-1 text-xs text-brand">{me?.role ? tx(`role.${me.role}`) : ''}</div></div>
               <MenuItem icon="cog" onClick={() => { close(); nav('/settings'); }}>{t('nav.settings')}</MenuItem>
+              {me?.user?.isPlatformAdmin && <MenuItem icon="shield" onClick={() => { close(); nav('/admin'); }}>{t('ad.openAdmin')}</MenuItem>}
               <MenuItem icon="logout" danger onClick={() => { close(); logout().then(() => nav('/login')); }}>{t('auth.logout')}</MenuItem>
             </>)}
           </Menu>

@@ -1,6 +1,7 @@
 import { get, post, patch, del } from '../router';
 import { HttpError, bad, notFound, readJson, validate } from '../lib/http';
 import { all, first, run, batch, stmt } from '../lib/db';
+import { autoBindForBusiness } from '../lib/license';
 import { audit } from '../lib/log';
 import { nowIso, safeJson, sha256Hex, uuid, randomToken } from '../lib/util';
 import { BUSINESS_CATEGORIES, ROLES } from '../../shared/constants';
@@ -43,6 +44,7 @@ post('/api/business', async (ctx) => {
     stmt(ctx.env, 'UPDATE sessions SET business_id=? WHERE id=?', id, ctx.sessionId)
   ]);
   await audit(ctx.env, id, ctx.user!.id, 'business.created', 'business', id);
+  await autoBindForBusiness(ctx.env, id); // a license issued to this e-mail activates immediately
   return { ok: true, id };
 }, { guard: 'user' });
 
