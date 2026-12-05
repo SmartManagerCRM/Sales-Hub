@@ -43,3 +43,8 @@ input, select, textarea { font: inherit; }
 html[dir='rtl'] .anim-slide { --from: -24px; }
 @media print { aside, nav, header { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Implicit grid tracks must not grow to their widest content (clips cards on phones). */
+@layer base {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}

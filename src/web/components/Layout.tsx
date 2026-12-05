@@ -111,12 +111,12 @@ export function Layout() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         {/* Topbar */}
-        <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-white/90 px-3 py-2.5 backdrop-blur safe-t sm:gap-3 sm:px-6">
-          <div className="flex items-center gap-2 lg:hidden"><Logo className="size-8" /></div>
+        <header className="sticky top-0 z-30 flex min-w-0 items-center gap-1.5 border-b border-line bg-white/90 px-3 py-2.5 backdrop-blur safe-t sm:gap-3 sm:px-6">
+          <div className="hidden items-center gap-2 sm:flex lg:hidden"><Logo className="size-8" /></div>
           <Menu align="start" button={
-            <button className="flex max-w-[44vw] items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm hover:bg-soft sm:max-w-xs" aria-label={t('topbar.business')}>
+            <button className="flex max-w-[48vw] items-center gap-2 rounded-xl border border-line px-2.5 py-2 text-sm hover:bg-soft sm:max-w-xs sm:px-3" aria-label={t('topbar.business')}>
               <Icon name="store" className="size-4 shrink-0 text-brand" /><span className="truncate font-medium">{me?.business?.name}</span><Icon name="chevdown" className="size-4 shrink-0 text-muted" />
             </button>}>
             {(close) => (<>
@@ -126,18 +126,18 @@ export function Layout() {
               ))}
             </>)}
           </Menu>
-          <div className="flex-1" />
+          <div className="min-w-0 flex-1" />
           {can('orders.update') && !unlicensed && (
-            <Menu button={<Button size="sm" icon="plus" className="hidden sm:inline-flex">{t('topbar.quick')}</Button>}>
+            <div className="hidden sm:block"><Menu button={<Button size="sm" icon="plus">{t('topbar.quick')}</Button>}>
               {(close) => (<>
                 <MenuItem icon="receipt" onClick={() => { close(); nav('/orders?new=1'); }}>{t('quick.manualOrder')}</MenuItem>
                 {can('marketplaces.manage') && <MenuItem icon="plug" onClick={() => { close(); nav('/marketplaces?wizard=1'); }}>{t('quick.addMarketplace')}</MenuItem>}
                 {can('delivery.manage') && <MenuItem icon="user" onClick={() => { close(); nav('/drivers?new=1'); }}>{t('quick.addDriver')}</MenuItem>}
               </>)}
-            </Menu>
+            </Menu></div>
           )}
-          {install.canPrompt && <Button size="sm" variant="soft" icon="download" onClick={install.prompt} className="hidden md:inline-flex">{t('pwa.install')}</Button>}
-          <Menu button={<button className="grid size-10 place-items-center rounded-xl text-muted hover:bg-soft" aria-label={t('topbar.language')}><Icon name="globe" /></button>}>
+          {install.canPrompt && <div className="hidden md:block"><Button size="sm" variant="soft" icon="download" onClick={install.prompt}>{t('pwa.install')}</Button></div>}
+          <Menu button={<button className="hidden size-10 place-items-center rounded-xl text-muted hover:bg-soft sm:grid" aria-label={t('topbar.language')}><Icon name="globe" /></button>}>
             {(close) => LOCALES.map((l) => <MenuItem key={l.code} icon={l.code === locale ? 'check' : undefined} onClick={() => { if (l.available) { switchLang(l.code); close(); } }}><span className={cx(!l.available && 'opacity-50')}>{l.label}{!l.available && ` · ${t('common.soon')}`}</span></MenuItem>)}
           </Menu>
           <button className="relative grid size-10 place-items-center rounded-xl text-muted hover:bg-soft" onClick={() => nav('/notifications')} aria-label={t('nav.notifications')}>
@@ -147,6 +147,8 @@ export function Layout() {
             {(close) => (<>
               <div className="border-b border-line px-3 pb-2 pt-1.5"><div className="truncate text-sm font-semibold">{me?.user?.name}</div><div className="truncate text-xs text-muted">{me?.user?.email}</div><div className="mt-1 text-xs text-brand">{me?.role ? tx(`role.${me.role}`) : ''}</div></div>
               <MenuItem icon="cog" onClick={() => { close(); nav('/settings'); }}>{t('nav.settings')}</MenuItem>
+              {can('orders.update') && !unlicensed && <div className="sm:hidden"><MenuItem icon="receipt" onClick={() => { close(); nav('/orders?new=1'); }}>{t('quick.manualOrder')}</MenuItem>{can('marketplaces.manage') && <MenuItem icon="plug" onClick={() => { close(); nav('/marketplaces?wizard=1'); }}>{t('quick.addMarketplace')}</MenuItem>}{can('delivery.manage') && <MenuItem icon="user" onClick={() => { close(); nav('/drivers?new=1'); }}>{t('quick.addDriver')}</MenuItem>}</div>}
+              <div className="sm:hidden">{LOCALES.filter((l) => l.available).map((l) => <MenuItem key={l.code} icon="globe" onClick={() => { switchLang(l.code); close(); }}>{l.label}{l.code === locale ? ' ✓' : ''}</MenuItem>)}</div>
               {me?.user?.isPlatformAdmin && <MenuItem icon="shield" onClick={() => { close(); nav('/admin'); }}>{t('ad.openAdmin')}</MenuItem>}
               <MenuItem icon="logout" danger onClick={() => { close(); logout().then(() => nav('/login')); }}>{t('auth.logout')}</MenuItem>
             </>)}
